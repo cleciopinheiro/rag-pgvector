@@ -1,14 +1,14 @@
-﻿# rag-pgvector
+# rag-pgvector
 
 [![CI](https://github.com/cleciopinheiro/rag-pgvector/actions/workflows/ci.yml/badge.svg)](https://github.com/cleciopinheiro/rag-pgvector/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-**Semantic search and RAG (Retrieval-Augmented Generation) over your own documents**, built on
-PostgreSQL + [pgvector](https://github.com/pgvector/pgvector), local multilingual embeddings and
-[Claude](https://platform.claude.com) for cited answers.
+**Busca semântica e RAG (Retrieval-Augmented Generation) sobre os seus próprios documentos**,
+com PostgreSQL + [pgvector](https://github.com/pgvector/pgvector), embeddings locais
+multilíngues e o [Claude](https://platform.claude.com) para gerar respostas com citações.
 
-🇧🇷 [Leia em português](README.pt-BR.md)
+🇺🇸 [Read in English](README.en.md)
 
 ```text
 $ ragsearch search "como combinar busca vetorial e por palavras-chave?" -k 2
@@ -23,98 +23,101 @@ Os índices aproximados resolvem isso.
 O **HNSW** (Hierarchical Navigable Small World) constrói um grafo em camadas. ...
 ```
 
-`ragsearch ask "..."` sends the top chunks to Claude and prints the answer followed by the
-exact passages it cited (file and page).
+O comando `ragsearch ask "..."` envia os trechos mais relevantes ao Claude e mostra a resposta
+seguida das passagens exatas que ele citou (arquivo e página).
 
-## Features
+## Funcionalidades
 
-- **Ingest** Markdown, text and PDF files (PDF page numbers are kept for citations).
-- **Structure-aware chunking**: packs whole paragraphs, falls back to sentences, with overlap.
-- **Local embeddings** with `intfloat/multilingual-e5-small` (384-d, CPU, free, works in
-  Portuguese and English). No API key needed to ingest or search.
-- **Hybrid search**: pgvector cosine similarity (HNSW index) + PostgreSQL full-text search
-  (GIN index), merged with **Reciprocal Rank Fusion**. `semantic` and `keyword` modes too.
-- **Grounded answers with citations**: retrieved chunks are sent to Claude as citable
-  documents, so every answer quotes the exact passage (file and page) it came from.
-- **Idempotent ingestion**: unchanged files are skipped (SHA-256); changed files are replaced
-  atomically in one transaction.
-- **FastAPI** HTTP API with OpenAPI docs, plus a **CLI**.
-- Tests (unit + integration against real Postgres), Ruff, GitHub Actions CI, Docker Compose.
+- **Ingestão** de arquivos Markdown, texto e PDF (o número da página do PDF é mantido nas
+  citações).
+- **Chunking que respeita a estrutura do texto**: agrupa parágrafos inteiros, divide por frases
+  quando necessário e usa sobreposição (overlap) entre os chunks.
+- **Embeddings locais** com `intfloat/multilingual-e5-small` (384 dimensões, roda na CPU,
+  gratuito, funciona em português e inglês). Ingestão e busca não precisam de chave de API.
+- **Busca híbrida**: similaridade de cosseno no pgvector (índice HNSW) + full-text search do
+  PostgreSQL (índice GIN), combinadas com **Reciprocal Rank Fusion**. Também há os modos
+  `semantic` e `keyword`.
+- **Respostas fundamentadas com citações**: os chunks recuperados são enviados ao Claude como
+  documentos citáveis, e cada resposta traz o trecho exato (arquivo e página) de onde veio.
+- **Ingestão idempotente**: arquivos sem mudança são ignorados (SHA-256); arquivos alterados
+  são substituídos de forma atômica, em uma única transação.
+- **API HTTP com FastAPI** (documentação OpenAPI automática) e **CLI**.
+- Testes (unitários + integração com Postgres real), Ruff, CI no GitHub Actions e Docker Compose.
 
-## Architecture
+## Arquitetura
 
 ```mermaid
 flowchart LR
-    subgraph Ingestion
+    subgraph Ingestão
         F[".md / .txt / .pdf"] --> L[Loader] --> C[Chunker] --> E1[Embedder<br/>multilingual-e5]
     end
     E1 --> DB[("PostgreSQL<br/>pgvector · HNSW<br/>tsvector · GIN")]
-    subgraph Query
-        Q[Question] --> E2[Embedder]
-        E2 --> S[Semantic search]
-        Q --> K[Keyword search]
-        S --> R[RRF fusion]
+    subgraph Consulta
+        Q[Pergunta] --> E2[Embedder]
+        E2 --> S[Busca semântica]
+        Q --> K[Busca por palavras-chave]
+        S --> R[Fusão RRF]
         K --> R
     end
     DB --> S
     DB --> K
-    R --> G["Claude<br/>(documents + citations)"] --> A[Answer with sources]
+    R --> G["Claude<br/>(documentos + citações)"] --> A[Resposta com fontes]
 ```
 
 ```text
 src/ragsearch/
-├── loaders.py     read .md/.txt/.pdf into (text, page) sections
-├── chunking.py    paragraph/sentence-aware splitter with overlap
-├── embeddings.py  sentence-transformers embedder (e5 query/passage prefixes)
-├── db.py          schema: documents, chunks(vector, tsvector), HNSW + GIN indexes
-├── ingest.py      hash → chunk → embed → store (one transaction per document)
-├── search.py      semantic, keyword and hybrid (RRF) search
-├── rag.py         Claude call with citable document blocks
-├── api.py         FastAPI app
-└── cli.py         Typer CLI
+├── loaders.py     lê .md/.txt/.pdf e devolve seções (texto, página)
+├── chunking.py    divide o texto por parágrafos/frases, com overlap
+├── embeddings.py  embedder com sentence-transformers (prefixos query/passage do e5)
+├── db.py          schema: documents, chunks(vector, tsvector), índices HNSW + GIN
+├── ingest.py      hash → chunks → embeddings → banco (uma transação por documento)
+├── search.py      busca semântica, por palavras-chave e híbrida (RRF)
+├── rag.py         chamada ao Claude com blocos de documento citáveis
+├── api.py         aplicação FastAPI
+└── cli.py         CLI com Typer
 ```
 
-## Quickstart
+## Início rápido
 
-Requirements: [Docker](https://docs.docker.com/get-docker/) and
+Requisitos: [Docker](https://docs.docker.com/get-docker/) e
 [uv](https://docs.astral.sh/uv/) (Python 3.11+).
 
 ```bash
 git clone https://github.com/cleciopinheiro/rag-pgvector.git
 cd rag-pgvector
 
-docker compose up -d db          # PostgreSQL 17 + pgvector on localhost:5432
-uv sync                          # install dependencies (CPU-only PyTorch)
+docker compose up -d db          # PostgreSQL 17 + pgvector em localhost:5432
+uv sync                          # instala as dependências (PyTorch só para CPU)
 
-uv run ragsearch ingest data/sample          # first run downloads the embedding model (~470 MB)
+uv run ragsearch ingest data/sample          # a 1ª execução baixa o modelo de embeddings (~470 MB)
 uv run ragsearch search "índice HNSW"
 uv run ragsearch search "como combinar busca vetorial e full-text" --mode hybrid
 ```
 
-To generate answers, set an [Anthropic API key](https://platform.claude.com) (copy
-`.env.example` to `.env` or export the variable):
+Para gerar respostas, configure uma [chave da API da Anthropic](https://platform.claude.com).
+Copie `.env.example` para `.env` e preencha `ANTHROPIC_API_KEY`, ou exporte a variável:
 
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...
+export ANTHROPIC_API_KEY=sk-ant-...              # no PowerShell: $env:ANTHROPIC_API_KEY="sk-ant-..."
 uv run ragsearch ask "Qual a diferença entre RAG e fine-tuning?"
 ```
 
-Ingest your own files with `uv run ragsearch ingest path/to/folder`.
+Para indexar os seus próprios arquivos: `uv run ragsearch ingest caminho/da/pasta`.
 
-### HTTP API
+### API HTTP
 
 ```bash
 uv run ragsearch serve           # http://localhost:8000/docs
 ```
 
-| Method | Path | Description |
+| Método | Rota | Descrição |
 | --- | --- | --- |
-| `GET` | `/health` | Health check |
-| `POST` | `/documents` | Upload and ingest files (multipart, field `files`) |
-| `GET` | `/documents` | List ingested documents |
-| `DELETE` | `/documents/{source}` | Remove a document and its chunks |
-| `GET` | `/search?q=...&k=5&mode=hybrid` | Search (no API key needed) |
-| `POST` | `/ask` | `{"question": "...", "k": 5}` → answer, citations, sources |
+| `GET` | `/health` | Verificação de saúde |
+| `POST` | `/documents` | Envia e indexa arquivos (multipart, campo `files`) |
+| `GET` | `/documents` | Lista os documentos indexados |
+| `DELETE` | `/documents/{source}` | Remove um documento e seus chunks |
+| `GET` | `/search?q=...&k=5&mode=hybrid` | Busca (não precisa de chave de API) |
+| `POST` | `/ask` | `{"question": "...", "k": 5}` → resposta, citações e fontes |
 
 ```bash
 curl -F "files=@data/sample/pgvector.md" http://localhost:8000/documents
@@ -123,59 +126,61 @@ curl -X POST http://localhost:8000/ask -H "Content-Type: application/json" \
      -d '{"question": "Quando usar IVFFlat?"}'
 ```
 
-Or run everything in containers: `docker compose --profile app up --build`.
+Ou rode tudo em containers: `docker compose --profile app up --build`.
 
-## Configuration
+## Configuração
 
-All settings come from environment variables (or `.env`); see [.env.example](.env.example).
+Todas as configurações vêm de variáveis de ambiente (ou do arquivo `.env`); veja
+[.env.example](.env.example).
 
-| Variable | Default | |
+| Variável | Padrão | |
 | --- | --- | --- |
 | `DATABASE_URL` | `postgresql://rag:rag@localhost:5432/rag` | |
-| `EMBEDDING_MODEL` | `intfloat/multilingual-e5-small` | Changing the dimension requires a new database |
-| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `150` | In characters |
-| `FTS_CONFIG` | `simple` | `portuguese` / `english` add stemming |
-| `ANTHROPIC_API_KEY` | — | Only for `ask` |
+| `EMBEDDING_MODEL` | `intfloat/multilingual-e5-small` | Mudar a dimensão exige um banco novo |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `150` | Em caracteres |
+| `FTS_CONFIG` | `simple` | `portuguese` / `english` adicionam stemming |
+| `ANTHROPIC_API_KEY` | — | Só para o `ask` |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | |
-| `CLAUDE_EFFORT` | `medium` | `low` is cheaper and faster for simple Q&A |
+| `CLAUDE_EFFORT` | `medium` | `low` é mais barato e rápido para perguntas simples |
 
-## Design decisions
+## Decisões de arquitetura
 
-- **pgvector instead of a dedicated vector DB.** Vectors live next to the application data,
-  with transactions, backups and SQL joins. For up to millions of chunks it is more than enough.
-- **HNSW over IVFFlat.** Better speed/recall trade-off, can be built on an empty table and
-  doesn't degrade as data is added.
-- **Hybrid search with RRF.** Embeddings understand meaning but miss exact tokens (acronyms,
-  codes, versions); full-text search is the opposite. RRF merges both rankings by position
-  only, so no score normalisation is needed.
-- **Local embeddings.** Anyone can clone and run the project for free, and documents never
-  leave the machine during ingestion and search. The `Embedder` protocol makes swapping in an
-  API model a small change.
-- **Citations via document blocks.** Each chunk is sent to Claude as a `document` with
-  citations enabled, so quotes are extracted by the API and mapped back to file and page,
-  instead of asking the model to format references itself.
+- **pgvector em vez de um banco vetorial dedicado.** Os vetores ficam junto dos dados da
+  aplicação, com transações, backups e joins em SQL. Para até milhões de chunks, é mais do que
+  suficiente.
+- **HNSW em vez de IVFFlat.** Melhor equilíbrio entre velocidade e qualidade de recuperação,
+  pode ser criado com a tabela vazia e não piora conforme novos dados chegam.
+- **Busca híbrida com RRF.** Embeddings entendem o significado, mas erram termos exatos
+  (siglas, códigos, versões); a busca full-text é o oposto. O RRF combina os dois rankings
+  usando só a posição de cada resultado, então não é preciso normalizar notas.
+- **Embeddings locais.** Qualquer pessoa pode clonar e rodar o projeto de graça, e os
+  documentos não saem da máquina durante a ingestão e a busca. O protocolo `Embedder` torna
+  simples trocar por um modelo via API.
+- **Citações via blocos de documento.** Cada chunk é enviado ao Claude como um `document` com
+  citações ativadas. Assim, os trechos citados são extraídos pela própria API e associados ao
+  arquivo e à página, em vez de pedir ao modelo que formate as referências.
 
-## Development
+## Desenvolvimento
 
 ```bash
 uv sync
 uv run ruff check . && uv run ruff format --check .
-uv run pytest                                    # unit tests (no database needed)
+uv run pytest                                    # testes unitários (sem banco)
 
-# integration tests use the separate rag_test database created by docker compose
+# os testes de integração usam o banco separado rag_test, criado pelo docker compose
 TEST_DATABASE_URL=postgresql://rag:rag@localhost:5432/rag_test uv run pytest
 ```
 
-Tests use a deterministic fake embedder and a fake Claude client, so they need neither a
-model download nor an API key.
+Os testes usam um embedder falso determinístico e um cliente falso do Claude, então não
+precisam baixar o modelo nem de chave de API.
 
-## Roadmap
+## Próximos passos
 
-- Re-ranking with a cross-encoder
-- Retrieval evaluation (recall@k / MRR) on a labelled question set
-- Streaming answers (Server-Sent Events)
-- Metadata filters (by source, tags, date)
+- Re-ranking com um cross-encoder
+- Avaliação da recuperação (recall@k / MRR) com um conjunto de perguntas rotuladas
+- Respostas em streaming (Server-Sent Events)
+- Filtros por metadados (fonte, tags, data)
 
-## License
+## Licença
 
 [MIT](LICENSE)
