@@ -1,0 +1,61 @@
+[project]
+name = "ragsearch"
+version = "0.1.0"
+description = "Semantic search and RAG over your own documents with PostgreSQL + pgvector, local embeddings and Claude."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Clécio Pinheiro" }]
+requires-python = ">=3.11"
+keywords = ["rag", "pgvector", "semantic-search", "embeddings", "llm", "claude", "fastapi"]
+dependencies = [
+    "anthropic>=1.0",
+    "fastapi>=0.115",
+    "numpy>=1.26",
+    "pgvector>=0.3",
+    "psycopg[binary]>=3.2",
+    "psycopg-pool>=3.2",
+    "pydantic-settings>=2.4",
+    "pypdf>=5.0",
+    "python-multipart>=0.0.9",
+    "sentence-transformers>=3.0",
+    "torch>=2.3",
+    "typer>=0.12",
+    "uvicorn[standard]>=0.30",
+]
+
+[project.scripts]
+ragsearch = "ragsearch.cli:app"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27",
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ragsearch"]
+
+# CPU-only PyTorch: keeps installs small (no CUDA wheels) on Linux/CI/Docker.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs a running PostgreSQL with pgvector (DATABASE_URL)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
